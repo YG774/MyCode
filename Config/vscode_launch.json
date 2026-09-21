@@ -1,0 +1,31 @@
+{
+    // 使用 IntelliSense 了解相关属性。 
+    // 悬停以查看现有属性的描述。
+    // 欲了解更多信息，请访问: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "configurations": [
+       {
+            // 配置名称，显示在调试下拉菜单中
+            "name": "host",
+            // 调试类型，C# 项目固定为 "coreclr"
+            "type": "coreclr",
+            // 请求类型，启动程序为 "launch"，附加进程为 "attach"
+            "request": "launch",
+            // 你要调试的 DLL 路径（通常是项目输出文件夹下的 dll 文件）
+            "program": "${workspaceFolder}/build/debug/net8.0/zocono.fgs.host.exe",
+            // 命令行参数，没有则留空数组
+            "args": [],
+            // 工作目录，默认使用项目根目录
+            "cwd": "${workspaceFolder}/build/debug/net8.0",
+            // 是否启用控制台窗口（true 会弹出外部黑窗口，false 会使用 VS Code 内置终端）
+            "console": "externalTerminal",
+            // 是否停止在程序的入口点（Main 方法），调试 Web 应用建议设为 false
+            "stopAtEntry": false,
+            "env": {
+                "ASPNETCORE_ENVIRONMENT": "Development",
+                "ASPNETCORE_URLS": "http://localhost:58615",
+                "SQLCONNSTR_Default": "Data Source=localhost,58494;Initial Catalog=zocono_wms;User Id=sa;Password=PASSW0RD.com;Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=True"
+            }
+        }
+    ]
+}

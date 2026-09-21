@@ -1,0 +1,18 @@
+mysqldump -uroot -p --default-character-set=utf8 -R -E --no-data "database_name" //导出数据库结构 -R 存储过程 -E 定时任务
+mysqldump -uroot -p --default-character-set=utf8 -B "zocono_fgs" -t --tables t1 t2 t3 > %userprofile%\desktop\123.txt // 导出表格数据,-t 为 --no-create-info 的缩写
+
+mysql导出表格数据带where查询:
+mysqldump -uroot -p -h30.65.62.233 --default-character-set=utf8 -t --where="start_time > '2026-08-28'" database_name table_name > %userprofile%\desktop\r.txt
+
+mysql导出表格数据方法2（好像有个坑，导入时间为null时，变0000-00-00 00：00：00）:
+mysql -e "SELECT * FROM `database_name`.table_name PARTITION (p202608, p202609) where time > '2026-01-01'" > "%userprofile%\Desktop\result.txt" 
+
+mysql导入表格数据方法2（好像有个坑，导入时间为null时，变0000-00-00 00：00：00）:
+mysql -uroot -p --local-infile=1 
+SET GLOBAL local_infile = 1;
+LOAD DATA LOCAL INFILE 'C:\\Users\\Administrator\\Desktop\\result.txt'
+INTO TABLE table_name
+FIELDS TERMINATED BY '\t'
+LINES TERMINATED BY '\n'
+IGNORE 1 LINES;
+

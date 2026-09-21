@@ -1,0 +1,31 @@
+导出数据:
+mongoexport --collection="collection_name" `
+--query='{\"Time\":{\"$gte\":{\"$date\":\"2026-09-03T02:18:00.000Z\"},\"$lte\":{\"$date\":\"2026-09-03T02:28:00.000Z\"}},\"Code\":\"code\",\"Num\": 1}' `
+--out "${env:userprofile}\desktop\allData.json" `
+mongodb://localhost:27017/database_name
+
+导入数据:
+mongoimport <options> <connection-string> <file>
+mongoimport --collection="collection_name" mongodb://localhost:27017/database_name "${env:userprofile}\desktop\data.json"
+
+获取集合信息:
+db.getCollectionInfos({"name": "collection_name"})
+
+创建时序集合:
+db.createCollection(
+  "weather",
+  {
+    timeseries: { 
+      timeField: "time", 
+      metaField: "sensor", 
+      granularity: "seconds" 
+    },
+    expireAfterSeconds: 86400
+  }
+)
+
+修改时序集合数据过期时间:
+db.runCommand({"collMod":"collectionName",expireAfterSeconds: "off"});
+
+轮转日志文件:
+db.adminCommand({"logRotate": 1})

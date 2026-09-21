@@ -1,0 +1,70 @@
+drop event move_old_data;
+drop event move_old_data1;
+
+CREATE EVENT `move_old_data` 
+    ON SCHEDULE EVERY 1 DAY STARTS CURRENT_TIMESTAMP + INTERVAL 2 MINUTE
+	DO BEGIN
+	
+	DECLARE count INT DEFAULT 1000;
+	DECLARE datetime1 DATETIME;
+	DECLARE totalCount INT;
+	
+	SET datetime1 = now() - interval 1 year;
+	SET totalCount = (select count(*) from t_result);
+	
+    WHILE totalCount > 1001000 AND count > 0 DO
+        START TRANSACTION;
+
+        INSERT INTO t_result_old
+        SELECT *
+        FROM t_result
+        WHERE create_time < datetime1
+        LIMIT 1000;
+		
+        SET count = ROW_COUNT();
+       
+        IF count > 0 THEN
+            DELETE FROM t_result
+            WHERE create_time < datetime1
+            LIMIT 1000;
+			SET totalCount = totalCount - count;
+        END IF;
+
+        COMMIT;
+    END WHILE;
+END
+
+-----------------------------------------------
+
+CREATE EVENT `move_old_data1` 
+    ON SCHEDULE EVERY 1 DAY STARTS CURRENT_TIMESTAMP + INTERVAL 1 MINUTE
+	DO BEGIN
+	
+	DECLARE count INT DEFAULT 1000;
+	DECLARE datetime1 DATETIME;
+	DECLARE totalCount INT;
+	
+	SET datetime1 = now() - interval 1 year;
+	SET totalCount = (select count(*) from t_operate_log);
+	
+    WHILE totalCount > 1000000 AND count > 0 DO
+        START TRANSACTION;
+
+        INSERT INTO t_operate_log_old
+        SELECT *
+        FROM t_operate_log
+        WHERE create_time < datetime1
+        LIMIT 1000;
+		
+        SET count = ROW_COUNT();
+       
+        IF count > 0 THEN
+            DELETE FROM t_operate_log
+            WHERE create_time < datetime1
+            LIMIT 1000;
+			SET totalCount = totalCount - count;
+        END IF;
+
+        COMMIT;
+    END WHILE;
+END
