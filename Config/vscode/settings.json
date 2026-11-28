@@ -1,0 +1,142 @@
+{
+    //"dotnet.preferCSharpExtension": true,
+    "chat.viewSessions.orientation": "stacked",
+    "editor.renderWhitespace": "none",
+    "editor.renderLineHighlightOnlyWhenFocus": true,
+    "editor.renderRichScreenReaderContent": true,
+    // "workbench.colorCustomizations": {
+    //     "editor.background": "#1e1e1e", // 代码编辑区
+    //     "sideBar.background": "#1e1e1e", // 侧边栏（资源管理器、搜索等）
+    //     "activityBar.background": "#1e1e1e", // 最左侧的活动栏（图标栏）
+    //     "statusBar.background": "#1e1e1e", // 底部状态栏
+    //     "panel.background": "#1e1e1e", // 底部面板（终端、调试控制台等）
+    //     "titleBar.activeBackground": "#1e1e1e" // 顶部标题栏（Windows/macOS 生效）
+    // },
+    "editor.tokenColorCustomizations": {
+        "textMateRules": [
+            {
+                "scope": "keyword",
+                "settings": {
+                    "foreground": "#cb8a00" //203 138 0
+                }
+            },
+            {
+                "scope": "keyword.control",
+                "settings": {
+                    "foreground": "#cb8a00" //203 138 0
+                }
+            },
+            {
+                "scope": "variable.other.readwrite",
+                "settings": {
+                    "foreground": "#D06060" //208 96 96
+                }
+            },
+            {
+                "scope": "variable.parameter",
+                "settings": {
+                    "foreground": "#D04797" //208 71 151
+                }
+            },
+            {
+                "scope": "entity.name.function",
+                "settings": {
+                    "foreground": "#00D7D7" //0 215 215
+                }
+            },
+            {
+                "scope": "variable.other.property",
+                "settings": {
+                    "foreground": "#B086CF" //176 134 207
+                }
+            },
+            {
+                "scope": "variable.other.event",
+                "settings": {
+                    "foreground": "#00B1E9", //0 177 234
+                }
+            },
+            {
+                "scope": "variable.other.constant",
+                "settings": {
+                    "foreground": "#DCDCDC", //255 48 255
+                }
+            },
+            {
+                "scope": "entity.name.namespace",
+                "settings": {
+                    "foreground": "#D06060" //208 96 96
+                }
+            },
+            {
+                "scope": "entity.name.variable.field.cs",
+                "settings": {
+                    "foreground": "#D086B0" //208 134 176
+                }
+            },
+            {
+                "scope": "entity.name.type.interface",
+                "settings": {
+                    "foreground": "#D5DE5F" //213 222 95
+                }
+            },
+            {
+                "scope": "entity.name.type.type-parameter",
+                "settings": {
+                    "foreground": "#D5DE5F" //213 222 95
+                }
+            },
+            {
+                "scope": "entity.name.type.class",
+                "settings": {
+                    "foreground": "#3EC963" //62 201 99
+                }
+            },
+            {
+                "scope": "entity.name.type.struct",
+                "settings": {
+                    "foreground": "#3EC963" //62 201 99
+                }
+            },
+            {
+                "scope": "entity.name.type.delegate.cs",
+                "settings": {
+                    "foreground": "#4EC9B0"  //78 201 176
+                }
+            },
+            {
+                "scope": "entity.name.type.enum",
+                "settings": {
+                    "foreground": "#FD8434" //253 132 52
+                }
+            },
+            {
+                "scope": "variable.other.enummember",
+                "settings": {
+                    "foreground": "#C493FF" //196 147 255
+                }
+            },
+            {
+                "scope": "constant.numeric",
+                "settings": {
+                    "foreground": "#80FF00" //128 255 0
+                }
+            },
+            {
+                "scope": "string",
+                "settings": {
+                    "foreground": "#C59D75" //197 157 117
+                }
+            }
+            //entity.name.type.delegate.cs  4EC9B0
+        ]
+    },
+    "editor.unicodeHighlight.includeStrings": false,
+    "editor.fontSize": 20,
+    "editor.codeLens": true,
+    "diffEditor.ignoreTrimWhitespace": false,
+    "files.associations": {
+        "*.flow": "csharp"
+    },
+    "update.showReleaseNotes": false
+}

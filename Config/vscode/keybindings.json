@@ -1,0 +1,16 @@
+// Place your key bindings in this file to override the defaults
+[
+    {
+        "key": "ctrl+shift+enter",
+        "command": "-tencentcloud.codingcopilot.nes.trigger"
+    },
+    {
+        "key": "alt+oem_5",
+        "command": "-tencentcloud.codingcopilot.completions.trigger",
+        "when": "editorTextFocus && !editorReadonly"
+    },
+    {
+        "key": "alt+oem_5",
+        "command": "editor.action.toggleColumnSelection"
+    }
+]

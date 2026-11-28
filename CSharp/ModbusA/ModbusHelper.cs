@@ -1,4 +1,5 @@
-﻿using System.Runtime.InteropServices;
+﻿using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 
 namespace ModbusA
 {
@@ -32,9 +33,14 @@ namespace ModbusA
 
         public static bool[] CreateBoolArray(Memory<byte> memory, int boolArrayLength)
         {
+            if (boolArrayLength <= 0)
+                throw new ArgumentException("boolArrayLength can not lte 0", nameof(boolArrayLength));
+            int byteLen = (boolArrayLength + 7) / 8;
+            if (memory.Length < byteLen)
+                throw new ArgumentException("memory Length not engough", nameof(memory));
             Span<byte> span = memory.Span;
             bool[] result = new bool[boolArrayLength];
-            for (int i = 0; i < span.Length - 1; i++)
+            for (int i = 0; i < byteLen - 1; i++)
             {
                 byte b = span[i];
                 int index = i * 8;
@@ -50,7 +56,7 @@ namespace ModbusA
             int remainder = boolArrayLength % 8;
             if (remainder == 0)
                 remainder = 8;
-            int lastIndex = span.Length - 1;
+            int lastIndex = byteLen - 1;
             byte last = span[lastIndex];
             lastIndex *= 8;
             for (int i = 0; i < remainder; i++)
@@ -60,149 +66,238 @@ namespace ModbusA
             return result;
         }
 
-        public static void ReadDataPdu(Span<byte> span, ModbusFunctionCode modbusFunctionCode, int start, int count)
+        public static void EncodeReadPdu(Span<byte> buffer, ModbusFunctionCode modbusFunctionCode, int start, int count)
         {
             if (start < 0 || start > ushort.MaxValue)
                 throw new ArgumentOutOfRangeException(nameof(start));
-            if (count < 0 || count > ushort.MaxValue)
-                throw new ArgumentOutOfRangeException(nameof(count));
-            if (modbusFunctionCode is not (ModbusFunctionCode.ReadCoils or ModbusFunctionCode.ReadDiscreteInputs or ModbusFunctionCode.ReadHoldingRegisters or ModbusFunctionCode.ReadInputRegisters))
+            if (modbusFunctionCode is ModbusFunctionCode.ReadCoils or ModbusFunctionCode.ReadDiscreteInputs)
+            {
+                if (count <= 0 || count > 0x7D0) //2000
+                    throw new ArgumentOutOfRangeException(nameof(count));
+            }
+            else if (modbusFunctionCode is ModbusFunctionCode.ReadHoldingRegisters or ModbusFunctionCode.ReadInputRegisters)
+            {
+                if (count <= 0 || count > 0x7D) //125
+                    throw new ArgumentOutOfRangeException(nameof(count));
+            }
+            else
                 throw new NotSupportedException($"not correct readData modbusFunctionCode {modbusFunctionCode}");
-            if (span.Length < 5)
-                throw new ArgumentException("length not enough", nameof(span));
-            span[0] = (byte)modbusFunctionCode;
-            span[1] = (byte)(start >> 8);
-            span[2] = (byte)(start & 0xFF);
-            span[3] = (byte)(count >> 8);
-            span[4] = (byte)(count & 0xFF);
+            if (buffer.Length < 5)
+                throw new ArgumentException("buffer length not enough", nameof(buffer));
+            buffer[0] = (byte)modbusFunctionCode;
+            buffer[1] = (byte)(start >> 8);
+            buffer[2] = (byte)(start & 0xFF);
+            buffer[3] = (byte)(count >> 8);
+            buffer[4] = (byte)(count & 0xFF);
         }
 
-        public static void ReadColisPdu(Span<byte> span, int readAddr, int count)
-            => ReadDataPdu(span, ModbusFunctionCode.ReadCoils, readAddr, count);
+        public static void EncodeReadCoilsPdu(Span<byte> buffer, int readAddr, int count)
+            => EncodeReadPdu(buffer, ModbusFunctionCode.ReadCoils, readAddr, count);
 
-        public static void ReadDiscreteInputsPdu(Span<byte> span, int readAddr, int count)
-            => ReadDataPdu(span, ModbusFunctionCode.ReadDiscreteInputs, readAddr, count);
+        public static void EncodeReadDiscreteInputsPdu(Span<byte> buffer, int readAddr, int count)
+            => EncodeReadPdu(buffer, ModbusFunctionCode.ReadDiscreteInputs, readAddr, count);
 
-        public static void ReadHoldingRegistersPdu(Span<byte> span, int readAddr, int count)
-            => ReadDataPdu(span, ModbusFunctionCode.ReadHoldingRegisters, readAddr, count);
+        public static void EncodeReadHoldingRegistersPdu(Span<byte> buffer, int readAddr, int count)
+            => EncodeReadPdu(buffer, ModbusFunctionCode.ReadHoldingRegisters, readAddr, count);
 
-        public static void ReadInputRegistersPdu(Span<byte> span, int readAddr, int count)
-            => ReadDataPdu(span, ModbusFunctionCode.ReadInputRegisters, readAddr, count);
+        public static void EncodeReadInputRegistersPdu(Span<byte> buffer, int readAddr, int count)
+            => EncodeReadPdu(buffer, ModbusFunctionCode.ReadInputRegisters, readAddr, count);
 
-        public static void WriteSingleCoilPdu(Span<byte> span, int writeAddr, bool value)
+        public static void EncodeWriteSingleCoilPdu(Span<byte> buffer, int writeAddr, bool value)
         {
-            if (span.Length < 5)
+            if (buffer.Length < 5)
                 throw new ArgumentException("length not enough");
             if (writeAddr < 0 || writeAddr > ushort.MaxValue)
                 throw new ArgumentOutOfRangeException(nameof(writeAddr));
-            span[0] = (byte)ModbusFunctionCode.WriteSingleCoil;
-            span[1] = (byte)(writeAddr >> 8);
-            span[2] = (byte)writeAddr;
+            buffer[0] = (byte)ModbusFunctionCode.WriteSingleCoil;
+            buffer[1] = (byte)(writeAddr >> 8);
+            buffer[2] = (byte)writeAddr;
             if (value)
             {
-                span[3] = 0xFF;
-                span[4] = 0;
+                buffer[3] = 0xFF;
+                buffer[4] = 0;
             }
             else
             {
-                span[3] = 0;
-                span[4] = 0;
+                buffer[3] = 0;
+                buffer[4] = 0;
             }
         }
 
-        public static void WriteSingleRegisterPdu(Span<byte> span, int writeAddr, short value)
+        public static void EncodeWriteSingleRegisterPdu(Span<byte> buffer, int writeAddr, short value)
         {
-            if (span.Length < 5)
-                throw new ArgumentException("length not enough", nameof(span));
+            if (buffer.Length < 5)
+                throw new ArgumentException("length not enough", nameof(buffer));
             if (writeAddr < 0 || writeAddr > ushort.MaxValue)
                 throw new ArgumentOutOfRangeException(nameof(writeAddr));
-            span[0] = (byte)ModbusFunctionCode.WriteSingleRegister;
-            span[1] = (byte)(writeAddr >> 8);
-            span[2] = (byte)writeAddr;
-            span[3] = (byte)(value >> 8);
-            span[4] = (byte)value;
+            buffer[0] = (byte)ModbusFunctionCode.WriteSingleRegister;
+            buffer[1] = (byte)(writeAddr >> 8);
+            buffer[2] = (byte)writeAddr;
+            buffer[3] = (byte)(value >> 8);
+            buffer[4] = (byte)value;
         }
 
-        public static void WriteMultipleCoilsPdu(Span<byte> span, int writeAddr, bool[] value)
+        public static void EncodeWriteMultipleCoilsPdu(Span<byte> buffer, int writeAddr, ReadOnlySpan<byte> coils, int coilLen)
         {
             if (writeAddr < 0 || writeAddr > ushort.MaxValue)
                 throw new ArgumentOutOfRangeException(nameof(writeAddr));
-            ArgumentNullException.ThrowIfNull(value);
-            int coilLen = value.Length;
-            if (coilLen == 0)
-                throw new ArgumentException("value length can not be zero", nameof(value));
+            if (coilLen <= 0)
+                throw new ArgumentException("coilLen length can not less than zero", nameof(coils));
             int byteLen = (coilLen + 7) / 8;
-            if (byteLen > 252)
-                throw new ArgumentException("value length exceeds limit", nameof(value));
-            if (span.Length < byteLen + 6)
-                throw new ArgumentException("length not enough", nameof(span));
-            span[0] = (byte)ModbusFunctionCode.WriteMultipleCoils;
-            span[1] = (byte)(writeAddr >> 8);
-            span[2] = (byte)writeAddr;
-            span[3] = (byte)(coilLen >> 8);
-            span[4] = (byte)coilLen;
-            span[5] = (byte)byteLen;
-            BoolArrayConvertToBytes(span[6..], value);
+            if (byteLen > 246)  // 246 * 8 = 1968 (0x7B0)
+                throw new ArgumentException("coilLen length exceeds limit", nameof(coils));
+            if (coils.Length < byteLen)
+                throw new ArgumentException($"coils length not enough coilLen({coilLen})", nameof(coils));
+            if (buffer.Length < byteLen + 6)
+                throw new ArgumentException("buffer length not enough", nameof(buffer));
+            buffer[0] = (byte)ModbusFunctionCode.WriteMultipleCoils;
+            buffer[1] = (byte)(writeAddr >> 8);
+            buffer[2] = (byte)writeAddr;
+            buffer[3] = (byte)(coilLen >> 8);
+            buffer[4] = (byte)coilLen;
+            buffer[5] = (byte)byteLen;
+            int remainder = coilLen % 8;
+            if (remainder == 0)
+                coils[..byteLen].CopyTo(buffer[6..]);
+            else
+            {
+                if (byteLen > 1)
+                    coils[..(byteLen - 1)].CopyTo(buffer[6..]);
+                byte mask = remainder switch
+                {
+                    1 => 0x01,
+                    2 => 0x03,
+                    3 => 0x07,
+                    4 => 0x0F,
+                    5 => 0x1F,
+                    6 => 0x3F,
+                    7 => 0x7F,
+                    _ => 0xFF,
+                };
+                buffer[5 + byteLen] = (byte)(coils[byteLen - 1] & mask);
+            }
         }
 
-        public static void WriteMultipleRegistersPdu(Span<byte> span, int writeAddr, ReadOnlySpan<byte> value)
+        public static void EncodeWriteMultipleCoilsPdu(Span<byte> buffer, int writeAddr, bool[] coils)
         {
             if (writeAddr < 0 || writeAddr > ushort.MaxValue)
                 throw new ArgumentOutOfRangeException(nameof(writeAddr));
-            int byteLen = value.Length;
-            if (byteLen == 0)
-                throw new ArgumentException("value length can not be zero", nameof(value));
-            if (byteLen > 252)
-                throw new ArgumentException("value length exceeds limit", nameof(value));
-            if ((byteLen & 1) != 0)
-                throw new ArgumentException("length can not be odd number", nameof(value));
-            if (span.Length < byteLen + 6)
-                throw new ArgumentException("length not enough", nameof(span));
-            int registerLen = byteLen / 2;
-            span[0] = (byte)ModbusFunctionCode.WriteMultipleRegisters;
-            span[1] = (byte)(writeAddr >> 8);
-            span[2] = (byte)writeAddr;
-            span[3] = (byte)(registerLen >> 8);
-            span[4] = (byte)registerLen;
-            span[5] = (byte)byteLen;
-            value.CopyTo(span[6..]);
+            ArgumentNullException.ThrowIfNull(coils);
+            int coilLen = coils.Length;
+            if (coilLen == 0)
+                throw new ArgumentException("value length can not be zero", nameof(coils));
+            int byteLen = (coilLen + 7) / 8;
+            if (byteLen > 246)  // 246 * 8 = 1968 (0x7B0)
+                throw new ArgumentException("value length exceeds limit", nameof(coils));
+            if (buffer.Length < byteLen + 6)
+                throw new ArgumentException("buffer length not enough", nameof(buffer));
+            buffer[0] = (byte)ModbusFunctionCode.WriteMultipleCoils;
+            buffer[1] = (byte)(writeAddr >> 8);
+            buffer[2] = (byte)writeAddr;
+            buffer[3] = (byte)(coilLen >> 8);
+            buffer[4] = (byte)coilLen;
+            buffer[5] = (byte)byteLen;
+            BoolArrayConvertToBytes(buffer[6..], coils);
         }
 
-        public static void WriteMultipleRegistersPdu<T>(Span<byte> span, int writeAddr, ReadOnlySpan<T> value) where T : unmanaged
+        public static void EncodeWriteMultipleRegistersPdu(Span<byte> buffer, int writeAddr, ReadOnlySpan<byte> registers)
         {
-            var bytes = MemoryMarshal.AsBytes(value);
-            WriteMultipleRegistersPdu(span, writeAddr, bytes);
+            if (writeAddr < 0 || writeAddr > ushort.MaxValue)
+                throw new ArgumentOutOfRangeException(nameof(writeAddr));
+            int byteLen = registers.Length;
+            if (byteLen == 0)
+                throw new ArgumentException("registers length can not be zero", nameof(registers));
+            if (byteLen > 246)
+                throw new ArgumentException("registers length exceeds limit", nameof(registers));
+            if ((byteLen & 1) != 0)
+                throw new ArgumentException("registers length can not be odd number", nameof(registers));
+            if (buffer.Length < byteLen + 6)
+                throw new ArgumentException("buffer length not enough", nameof(buffer));
+            int registerLen = byteLen / 2;
+            buffer[0] = (byte)ModbusFunctionCode.WriteMultipleRegisters;
+            buffer[1] = (byte)(writeAddr >> 8);
+            buffer[2] = (byte)writeAddr;
+            buffer[3] = (byte)(registerLen >> 8);
+            buffer[4] = (byte)registerLen;
+            buffer[5] = (byte)byteLen;
+            registers.CopyTo(buffer[6..]);
         }
 
-        public static void ReadWriteMultipleRegistersPdu(Span<byte> span, int readAddr, int readCount, int writeAddr, ReadOnlySpan<byte> value)
+        public static void EncodeWriteMultipleRegistersPdu(Span<byte> buffer, int writeAddr, ReadOnlySpan<short> registers, bool littleEndian = false)
+        {
+            ReadOnlySpan<byte> bytes;
+            if (littleEndian && BitConverter.IsLittleEndian
+                || !littleEndian && !BitConverter.IsLittleEndian)
+            {
+                bytes = MemoryMarshal.AsBytes(registers);
+                EncodeWriteMultipleRegistersPdu(buffer, writeAddr, bytes);
+            }
+            else
+            {
+                if (writeAddr < 0 || writeAddr > ushort.MaxValue)
+                    throw new ArgumentOutOfRangeException(nameof(writeAddr));
+                int byteLen = registers.Length * 2;
+                if (byteLen == 0)
+                    throw new ArgumentException("registers length can not be zero", nameof(registers));
+                if (byteLen > 246)
+                    throw new ArgumentException("registers length exceeds limit", nameof(registers));
+                if (buffer.Length < byteLen + 6)
+                    throw new ArgumentException("buffer length not enough", nameof(buffer));
+                int registerLen = byteLen / 2;
+                buffer[0] = (byte)ModbusFunctionCode.WriteMultipleRegisters;
+                buffer[1] = (byte)(writeAddr >> 8);
+                buffer[2] = (byte)writeAddr;
+                buffer[3] = (byte)(registerLen >> 8);
+                buffer[4] = (byte)registerLen;
+                buffer[5] = (byte)byteLen;
+                if (littleEndian)
+                {
+                    for (int i = 0; i < registers.Length; i++)
+                        BinaryPrimitives.WriteInt16LittleEndian(buffer[(6 + i * 2)..], registers[i]);
+                }
+                else
+                {
+                    for (int i = 0; i < registers.Length; i++)
+                        BinaryPrimitives.WriteInt16BigEndian(buffer[(6 + i * 2)..], registers[i]);
+                }
+            }
+        }
+
+        public static void EncodeWriteMultipleRegistersPdu<T>(Span<byte> buffer, int writeAddr, ReadOnlySpan<T> registers) where T : unmanaged
+        {
+            var bytes = MemoryMarshal.AsBytes(registers);
+            EncodeWriteMultipleRegistersPdu(buffer, writeAddr, bytes);
+        }
+
+        public static void EncodeReadWriteMultipleRegistersPdu(Span<byte> buffer, int readAddr, int readCount, int writeAddr, ReadOnlySpan<byte> registers)
         {
             if (readAddr < 0 || readAddr > ushort.MaxValue)
                 throw new ArgumentOutOfRangeException(nameof(readAddr));
-            if (readCount < 0 || readCount > ushort.MaxValue)
+            if (readCount <= 0 || readCount > 0x7D) //125
                 throw new ArgumentOutOfRangeException(nameof(readCount));
             if (writeAddr < 0 || writeAddr > ushort.MaxValue)
                 throw new ArgumentOutOfRangeException(nameof(writeAddr));
-            int byteLen = value.Length;
+            int byteLen = registers.Length;
             if (byteLen == 0)
-                throw new ArgumentException("value length can not be zero", nameof(value));
-            if (byteLen > 252)
-                throw new ArgumentException("value length exceeds limit", nameof(value));
+                throw new ArgumentException("value length can not be zero", nameof(registers));
+            if (byteLen > 246)
+                throw new ArgumentException("value length exceeds limit", nameof(registers));
             if ((byteLen & 1) != 0)
-                throw new ArgumentException("length can not be odd number", nameof(value));
+                throw new ArgumentException("length can not be odd number", nameof(registers));
             int writeCount = byteLen / 2;
-            if (span.Length < byteLen + 10)
-                throw new ArgumentException("length not enough", nameof(span));
-            span[0] = (byte)ModbusFunctionCode.ReadWriteMultipleRegisters;
-            span[1] = (byte)(readAddr >> 8);
-            span[2] = (byte)readAddr;
-            span[3] = (byte)(readCount >> 8);
-            span[4] = (byte)readCount;
-            span[5] = (byte)(writeAddr >> 8);
-            span[6] = (byte)writeAddr;
-            span[7] = (byte)(writeCount >> 8);
-            span[8] = (byte)writeCount;
-            span[9] = (byte)byteLen;
-            value.CopyTo(span[10..]);
+            if (buffer.Length < byteLen + 10)
+                throw new ArgumentException("length not enough", nameof(buffer));
+            buffer[0] = (byte)ModbusFunctionCode.ReadWriteMultipleRegisters;
+            buffer[1] = (byte)(readAddr >> 8);
+            buffer[2] = (byte)readAddr;
+            buffer[3] = (byte)(readCount >> 8);
+            buffer[4] = (byte)readCount;
+            buffer[5] = (byte)(writeAddr >> 8);
+            buffer[6] = (byte)writeAddr;
+            buffer[7] = (byte)(writeCount >> 8);
+            buffer[8] = (byte)writeCount;
+            buffer[9] = (byte)byteLen;
+            registers.CopyTo(buffer[10..]);
         }
 
         public static void BoolArrayConvertToBytes(Span<byte> bytes, bool[] bools)
@@ -231,23 +326,25 @@ namespace ModbusA
             byte lastByte = 0;
             for (int k = 0; i < boolLen && k < 8; i++, k++)
             {
-                if (bools[i++]) lastByte |= (byte)(1 << k);
+                if (bools[i]) lastByte |= (byte)(1 << k);
             }
             bytes[j] = lastByte;
         }
 
-        public static bool DetectRecv(byte slaveAddr, Span<byte> bytes)
+        public static bool DetectRecv(byte slaveAddr, ModbusFunctionCode expectedModbusFunctionCode, int expectedLen, Span<byte> bytes)
         {
             int length = bytes.Length;
             if (length < 5)
                 return false;
             byte recvSlaveAddr = bytes[0];
             byte recvFc = bytes[1];
-            if (recvSlaveAddr != slaveAddr && recvSlaveAddr != 255) // 255 mean skip addr check
+            if (recvSlaveAddr != slaveAddr)
                 return false;
             if (recvFc < 0x80)
             {
                 ModbusFunctionCode modbusFunctionCode = (ModbusFunctionCode)recvFc;
+                if (modbusFunctionCode != expectedModbusFunctionCode)
+                    return false;
                 switch (modbusFunctionCode)
                 {
                     // Read methods
@@ -256,7 +353,7 @@ namespace ModbusA
                     case ModbusFunctionCode.ReadHoldingRegisters:
                     case ModbusFunctionCode.ReadInputRegisters:
                     case ModbusFunctionCode.ReadWriteMultipleRegisters:
-                        if (length < bytes[2] + 5)
+                        if (bytes[2] + 5 != expectedLen)
                             return false;
                         break;
 
@@ -265,13 +362,23 @@ namespace ModbusA
                     case ModbusFunctionCode.WriteSingleRegister:
                     case ModbusFunctionCode.WriteMultipleCoils:
                     case ModbusFunctionCode.WriteMultipleRegisters:
-                        if (length < 8)
+                        if (expectedLen != 8)
                             return false;
                         break;
+                    default:
+                        return false;
                 }
             }
-            ushort expectedCrc = CalculateCRC(bytes[..^2]);
-            ushort actualCrc = (ushort)(bytes[^1] << 8 | bytes[^2]);
+            else
+            {
+                if (recvFc != (byte)expectedModbusFunctionCode + 0x80)
+                    return false;
+                expectedLen = 5;
+            }
+            if (length < expectedLen)
+                return false;
+            ushort expectedCrc = CalculateCRC(bytes[..(expectedLen - 2)]);
+            ushort actualCrc = (ushort)(bytes[expectedLen - 1] << 8 | bytes[expectedLen - 2]);
             if (expectedCrc != actualCrc)
                 return false;
             else
