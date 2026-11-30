@@ -208,5 +208,71 @@ namespace ModbusA
             int frameLen = MemoryMarshal.AsBytes(registers).Length + 9;
             return SendWriteRequestAsync(slaveAddr, ModbusFunctionCode.WriteMultipleRegisters, frameLen);
         }
+
+        private async Task<Memory<byte>> SendReadWriteMultipleRegistersAsync(byte slaveAddr, int readCount, int frameLen)
+        {
+            byte[] sendBytes = _writeBuffer;
+            sendBytes[0] = slaveAddr;
+            ushort crc = ModbusHelper.CalculateCRC(sendBytes.AsSpan(0, frameLen - 2));
+            sendBytes[frameLen - 2] = (byte)(crc & 0xFF);
+            sendBytes[frameLen - 1] = (byte)(crc >> 8);
+            int expectedByteLen = readCount * 2;
+            if (DiscardInBufferEachTime)
+                SerialPort.DiscardInBuffer();
+            Stream stream = SerialPort.BaseStream;
+            using (CancellationTokenSource writeCts = new(WriteTimeout))
+            {
+                await stream.WriteAsync(sendBytes.AsMemory(0, frameLen), writeCts.Token);
+            }
+            int expectedRecvLen = expectedByteLen + 5;
+            byte[] recvBuffer = _readBuffer;
+            int recvLen = 0, l;
+            ModbusFunctionCode modbusFunctionCode = ModbusFunctionCode.ReadWriteMultipleRegisters;
+            while (true)
+            {
+                if (recvLen >= expectedRecvLen)
+                    throw new Exception($"received bytes length enough,but unexpected:{BitConverter.ToString(recvBuffer, 0, recvLen)}");
+                using CancellationTokenSource readCts = new(ReadTimeout);
+                readCts.Token.Register(SerialPort.DiscardInBuffer);
+                l = await stream.ReadAsync(recvBuffer.AsMemory(recvLen), readCts.Token);
+                recvLen += l;
+                bool detectResult = ModbusHelper.DetectRecv(slaveAddr, modbusFunctionCode, expectedRecvLen, recvBuffer.AsSpan(0, recvLen));
+                if (detectResult)
+                {
+                    byte recvFc = recvBuffer[1];
+                    if (recvFc == (byte)modbusFunctionCode)
+                        return recvBuffer.AsMemory(3, expectedByteLen);
+                    else if (recvFc == (byte)modbusFunctionCode + 0x80)
+                    {
+                        byte exceptionCode = recvBuffer[2];
+                        ModbusExceptionCode modbusExceptionCode = (ModbusExceptionCode)exceptionCode;
+                        throw new Exception($"ModbusExceptionCode is {exceptionCode},{modbusExceptionCode}");
+                    }
+                    else
+                        throw new Exception("Internal error");
+                }
+            }
+        }
+
+        public Task<Memory<byte>> ReadWriteMultipleRegistersRawAsync(byte slaveAddr, int readAddr, int readCount, int writeAddr, ReadOnlySpan<byte> registers)
+        {
+            ModbusHelper.EncodeReadWriteMultipleRegistersPdu(_writeBuffer.AsSpan(1), readAddr, readCount, writeAddr, registers);
+            int frameLen = registers.Length + 13;
+            return SendReadWriteMultipleRegistersAsync(slaveAddr, readCount, frameLen);
+        }
+
+        public Task<short[]> ReadWriteMultipleRegistersAsync(byte slaveAddr, int readAddr, int readCount, int writeAddr, ReadOnlySpan<short> registers, bool littleEndian = false)
+        {
+            ModbusHelper.EncodeReadWriteMultipleRegistersPdu(_writeBuffer.AsSpan(1), readAddr, readCount, writeAddr, registers, littleEndian);
+            int frameLen = registers.Length * 2 + 13;
+            Task<Memory<byte>> task = SendReadWriteMultipleRegistersAsync(slaveAddr, readCount, frameLen);
+            return CreateShortArrayAsync(task, readCount, littleEndian);
+        }
+
+        private static async Task<short[]> CreateShortArrayAsync(Task<Memory<byte>> task, int count, bool littleEndian)
+        {
+            Memory<byte> memory = await task;
+            return ModbusHelper.CreateShortArray(memory, count, littleEndian);
+        }
     }
 }

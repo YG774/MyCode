@@ -307,7 +307,7 @@ namespace ModbusA
             int byteLen = registers.Length;
             if (byteLen == 0)
                 throw new ArgumentException("value length can not be zero", nameof(registers));
-            if (byteLen > 246)
+            if (byteLen > 242)
                 throw new ArgumentException("value length exceeds limit", nameof(registers));
             if ((byteLen & 1) != 0)
                 throw new ArgumentException("length can not be odd number", nameof(registers));
@@ -325,6 +325,60 @@ namespace ModbusA
             buffer[8] = (byte)writeCount;
             buffer[9] = (byte)byteLen;
             registers.CopyTo(buffer[10..]);
+        }
+
+        public static void EncodeReadWriteMultipleRegistersPdu(Span<byte> buffer, int readAddr, int readCount, int writeAddr, ReadOnlySpan<short> registers, bool littleEndian = false)
+        {
+            ReadOnlySpan<byte> bytes;
+            if (littleEndian && BitConverter.IsLittleEndian
+                || !littleEndian && !BitConverter.IsLittleEndian)
+            {
+                bytes = MemoryMarshal.AsBytes(registers);
+                EncodeReadWriteMultipleRegistersPdu(buffer, readAddr, readCount, writeAddr, bytes);
+            }
+            else
+            {
+                if (readAddr < 0 || readAddr > ushort.MaxValue)
+                    throw new ArgumentOutOfRangeException(nameof(readAddr));
+                if (readCount <= 0 || readCount > 0x7D) //125
+                    throw new ArgumentOutOfRangeException(nameof(readCount));
+                if (writeAddr < 0 || writeAddr > ushort.MaxValue)
+                    throw new ArgumentOutOfRangeException(nameof(writeAddr));
+                int byteLen = registers.Length * 2;
+                if (byteLen == 0)
+                    throw new ArgumentException("value length can not be zero", nameof(registers));
+                if (byteLen > 242)
+                    throw new ArgumentException("value length exceeds limit", nameof(registers));
+                int writeCount = byteLen / 2;
+                if (buffer.Length < byteLen + 10)
+                    throw new ArgumentException("length not enough", nameof(buffer));
+                buffer[0] = (byte)ModbusFunctionCode.ReadWriteMultipleRegisters;
+                buffer[1] = (byte)(readAddr >> 8);
+                buffer[2] = (byte)readAddr;
+                buffer[3] = (byte)(readCount >> 8);
+                buffer[4] = (byte)readCount;
+                buffer[5] = (byte)(writeAddr >> 8);
+                buffer[6] = (byte)writeAddr;
+                buffer[7] = (byte)(writeCount >> 8);
+                buffer[8] = (byte)writeCount;
+                buffer[9] = (byte)byteLen;
+                if (littleEndian)
+                {
+                    for (int i = 0; i < registers.Length; i++)
+                        BinaryPrimitives.WriteInt16LittleEndian(buffer[(10 + i * 2)..], registers[i]);
+                }
+                else
+                {
+                    for (int i = 0; i < registers.Length; i++)
+                        BinaryPrimitives.WriteInt16BigEndian(buffer[(10 + i * 2)..], registers[i]);
+                }
+            }
+        }
+
+        public static void EncodeReadWriteMultipleRegistersPdu<T>(Span<byte> buffer, int readAddr, int readCount, int writeAddr, ReadOnlySpan<T> registers) where T : unmanaged
+        {
+            var bytes = MemoryMarshal.AsBytes(registers);
+            EncodeReadWriteMultipleRegistersPdu(buffer, readAddr, readCount, writeAddr, bytes);
         }
 
         public static void BoolArrayConvertToBytes(Span<byte> bytes, bool[] bools)
