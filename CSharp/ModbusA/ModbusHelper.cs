@@ -130,15 +130,15 @@ namespace ModbusA
         public static void EncodeReadInputRegistersPdu(Span<byte> buffer, int readAddr, int count)
             => EncodeReadPdu(buffer, ModbusFunctionCode.ReadInputRegisters, readAddr, count);
 
-        public static void EncodeWriteSingleCoilPdu(Span<byte> buffer, int coilAddr, bool value)
+        public static void EncodeWriteSingleCoilPdu(Span<byte> buffer, int writeAddr, bool value)
         {
             if (buffer.Length < 5)
                 throw new ArgumentException("length not enough");
-            if (coilAddr < 0 || coilAddr > ushort.MaxValue)
-                throw new ArgumentOutOfRangeException(nameof(coilAddr));
+            if (writeAddr < 0 || writeAddr > ushort.MaxValue)
+                throw new ArgumentOutOfRangeException(nameof(writeAddr));
             buffer[0] = (byte)ModbusFunctionCode.WriteSingleCoil;
-            buffer[1] = (byte)(coilAddr >> 8);
-            buffer[2] = (byte)coilAddr;
+            buffer[1] = (byte)(writeAddr >> 8);
+            buffer[2] = (byte)writeAddr;
             if (value)
             {
                 buffer[3] = 0xFF;
@@ -151,15 +151,15 @@ namespace ModbusA
             }
         }
 
-        public static void EncodeWriteSingleRegisterPdu(Span<byte> buffer, int registerAddr, short value)
+        public static void EncodeWriteSingleRegisterPdu(Span<byte> buffer, int writeAddr, short value)
         {
             if (buffer.Length < 5)
                 throw new ArgumentException("length not enough", nameof(buffer));
-            if (registerAddr < 0 || registerAddr > ushort.MaxValue)
-                throw new ArgumentOutOfRangeException(nameof(registerAddr));
+            if (writeAddr < 0 || writeAddr > ushort.MaxValue)
+                throw new ArgumentOutOfRangeException(nameof(writeAddr));
             buffer[0] = (byte)ModbusFunctionCode.WriteSingleRegister;
-            buffer[1] = (byte)(registerAddr >> 8);
-            buffer[2] = (byte)registerAddr;
+            buffer[1] = (byte)(writeAddr >> 8);
+            buffer[2] = (byte)writeAddr;
             buffer[3] = (byte)(value >> 8);
             buffer[4] = (byte)value;
         }
@@ -313,7 +313,7 @@ namespace ModbusA
                 throw new ArgumentException("length can not be odd number", nameof(registers));
             int writeCount = byteLen / 2;
             if (buffer.Length < byteLen + 10)
-                throw new ArgumentException("length not enough", nameof(buffer));
+                throw new ArgumentException("buffer length not enough", nameof(buffer));
             buffer[0] = (byte)ModbusFunctionCode.ReadWriteMultipleRegisters;
             buffer[1] = (byte)(readAddr >> 8);
             buffer[2] = (byte)readAddr;
@@ -381,6 +381,21 @@ namespace ModbusA
             EncodeReadWriteMultipleRegistersPdu(buffer, readAddr, readCount, writeAddr, bytes);
         }
 
+        public static void EncodeMaskWriteRegisterPdu(Span<byte> buffer, int writeAddr, short andMask, short orMask)
+        {
+            if (writeAddr < 0 || writeAddr > ushort.MaxValue)
+                throw new ArgumentOutOfRangeException(nameof(writeAddr));
+            if (buffer.Length < 7)
+                throw new ArgumentException("buffer length not enough", nameof(buffer));
+            buffer[0] = (byte)ModbusFunctionCode.MaskWriteRegister;
+            buffer[1] = (byte)(writeAddr >> 8);
+            buffer[2] = (byte)writeAddr;
+            buffer[3] = (byte)(andMask >> 8);
+            buffer[4] = (byte)andMask;
+            buffer[5] = (byte)(orMask >> 8);
+            buffer[6] = (byte)orMask;
+        }
+
         public static void BoolArrayConvertToBytes(Span<byte> bytes, bool[] bools)
         {
             ArgumentNullException.ThrowIfNull(bools);
@@ -444,6 +459,10 @@ namespace ModbusA
                     case ModbusFunctionCode.WriteMultipleCoils:
                     case ModbusFunctionCode.WriteMultipleRegisters:
                         if (expectedLen != 8)
+                            return false;
+                        break;
+                    case ModbusFunctionCode.MaskWriteRegister:
+                        if (expectedLen != 10)
                             return false;
                         break;
                     default:

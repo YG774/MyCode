@@ -127,7 +127,7 @@ namespace ModbusA
             }
             if (slaveAddr == 0)
                 return;
-            int expectedRecvLen = 8;
+            int expectedRecvLen = modbusFunctionCode == ModbusFunctionCode.MaskWriteRegister ? 10 : 8;
             byte[] recvBuffer = _readBuffer;
             int recvLen = 0, l;
             while (true)
@@ -144,8 +144,8 @@ namespace ModbusA
                     byte recvFc = recvBuffer[1];
                     if (recvFc == (byte)modbusFunctionCode)
                     {
-                        if (CheckWriteResponseStrictly && !recvBuffer.AsSpan(0, 6).SequenceEqual(sendBytes.AsSpan(0, 6)))
-                            throw new Exception($"Write response mismatch, send:{BitConverter.ToString(sendBytes, 0, 6)}, recv:{BitConverter.ToString(recvBuffer, 0, 6)}");
+                        if (CheckWriteResponseStrictly && !recvBuffer.AsSpan(0, expectedRecvLen - 2).SequenceEqual(sendBytes.AsSpan(0, expectedRecvLen - 2)))
+                            throw new Exception($"Write response mismatch, send:{BitConverter.ToString(sendBytes, 0, frameLen)}, recv:{BitConverter.ToString(recvBuffer, 0, recvLen)}");
                         return;
                     }
                     else if (recvFc == (byte)modbusFunctionCode + 0x80)
@@ -267,6 +267,12 @@ namespace ModbusA
             int frameLen = registers.Length * 2 + 13;
             Task<Memory<byte>> task = SendReadWriteMultipleRegistersAsync(slaveAddr, readCount, frameLen);
             return CreateShortArrayAsync(task, readCount, littleEndian);
+        }
+
+        public Task MaskWriteRegisterAsync(byte slaveAddr, int writeAddr, short andMask, short orMask)
+        {
+            ModbusHelper.EncodeMaskWriteRegisterPdu(_writeBuffer.AsSpan(1, 7), writeAddr, andMask, orMask);
+            return SendWriteRequestAsync(slaveAddr, ModbusFunctionCode.MaskWriteRegister, 10);
         }
 
         private static async Task<short[]> CreateShortArrayAsync(Task<Memory<byte>> task, int count, bool littleEndian)
