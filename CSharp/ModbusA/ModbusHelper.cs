@@ -484,5 +484,62 @@ namespace ModbusA
             else
                 return true;
         }
+
+        public static bool DetectTcpRecv(ushort tid, byte unitId, ModbusFunctionCode expectedModbusFunctionCode, int expectedLen, Span<byte> bytes)
+        {
+            if (bytes.Length < 9)
+                return false;
+            ushort recvTid = (ushort)((bytes[0] << 8) | bytes[1]);
+            if (recvTid != tid)
+                return false;
+            if (bytes[2] != 0 || bytes[3] != 0)
+                return false;
+            int len1 = (bytes[4] << 8) | bytes[5];
+            if (bytes.Length < len1 + 6)
+                return false;
+            if (bytes[6] != unitId)
+                return false;
+            byte recvFc = bytes[7];
+            if (recvFc == (byte)expectedModbusFunctionCode)
+            {
+                if (len1 + 6 != expectedLen)
+                    return false;
+                switch (expectedModbusFunctionCode)
+                {
+                    // Read methods
+                    case ModbusFunctionCode.ReadCoils:
+                    case ModbusFunctionCode.ReadDiscreteInputs:
+                    case ModbusFunctionCode.ReadHoldingRegisters:
+                    case ModbusFunctionCode.ReadInputRegisters:
+                    case ModbusFunctionCode.ReadWriteMultipleRegisters:
+                        if (bytes[8] + 9 != expectedLen)
+                            return false;
+                        break;
+
+                    // Write methods
+                    case ModbusFunctionCode.WriteSingleCoil:
+                    case ModbusFunctionCode.WriteSingleRegister:
+                    case ModbusFunctionCode.WriteMultipleCoils:
+                    case ModbusFunctionCode.WriteMultipleRegisters:
+                        if (expectedLen != 12)
+                            return false;
+                        break;
+                    case ModbusFunctionCode.MaskWriteRegister:
+                        if (expectedLen != 14)
+                            return false;
+                        break;
+                    default:
+                        return false;
+                }
+            }
+            else if (recvFc == (byte)expectedModbusFunctionCode + 0x80)
+            {
+                if (len1 + 6 != 9)
+                    return false;
+            }
+            else
+                return false;
+            return true;
+        }
     }
 }
